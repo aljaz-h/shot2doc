@@ -92,6 +92,9 @@ enum Commands {
         /// Keep arrow bullets (→) instead of standard Word bullets (•)
         #[arg(long)]
         keep_arrows: bool,
+        /// Try optional DirectML GPU acceleration (falls back to CPU if unavailable)
+        #[arg(long)]
+        directml: bool,
         /// Keep original text colors (adjusted for white paper)
         #[arg(long)]
         keep_colors: bool,
@@ -338,6 +341,7 @@ fn main() {
             ort_dll,
             unrestricted,
             keep_arrows,
+            directml,
             keep_colors,
             auto_order,
             keep_duplicates,
@@ -364,6 +368,7 @@ fn main() {
             let mut config = OcrConfig::new(models_dir);
             config.ort_dylib_path = ort_dll;
             config.restrict_charset = !unrestricted;
+            config.use_directml = directml;
 
             let engine = match OcrEngine::load(config) {
                 Ok(e) => e,
@@ -380,6 +385,7 @@ fn main() {
             let settings = ProjectSettings {
                 keep_original_text_colors: keep_colors,
                 keep_arrow_bullets: keep_arrows,
+                use_directml: directml,
                 restrict_charset: !unrestricted,
                 ..Default::default()
             };

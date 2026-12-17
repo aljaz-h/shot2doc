@@ -2,11 +2,11 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Shot2Doc",
   "version": "0.1.0",
-  "identifier": "com.shot2doc.app",
+  "identifier": "com.shot2doc.desktop",
   "build": {
-    "beforeDevCommand": "npm --prefix ui run dev",
+    "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "npm --prefix ui run build",
+    "beforeBuildCommand": "npm run build",
     "frontendDist": "../ui/dist"
   },
   "app": {
@@ -26,13 +26,29 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.ico",
       "icons/icon.png"
-    ]
+    ],
+    "resources": {
+      "../models/*": "models/",
+      "../dictionaries/*": "dictionaries/",
+      "../licenses/*": "licenses/",
+      "bundle_deps/onnxruntime.dll": "onnxruntime.dll",
+      "bundle_deps/onnxruntime_providers_shared.dll": "onnxruntime_providers_shared.dll",
+      "bundle_deps/vc_redist.x64.exe": "redist/vc_redist.x64.exe"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller"
+      },
+      "nsis": {
+        "installerHooks": "nsis/hooks.nsh"
+      }
+    }
   }
 }

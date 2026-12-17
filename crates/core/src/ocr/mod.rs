@@ -46,6 +46,7 @@ pub struct OcrConfig {
     pub det_tile_tall: bool,
     pub rec_batch_size: usize,
     pub threads: Option<usize>,
+    pub use_directml: bool,
     pub restrict_charset: bool,
     pub allowed_chars: Option<String>,
 }
@@ -64,6 +65,7 @@ impl OcrConfig {
             det_tile_tall: false,
             rec_batch_size: 6,
             threads: None,
+            use_directml: false,
             restrict_charset: true,
             allowed_chars: None,
         }
@@ -186,5 +188,17 @@ impl OcrEngine {
             line_count: lines.len(),
             lines,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ocr_config_defaults_to_cpu_not_directml() {
+        let cfg = OcrConfig::new("models");
+        assert!(!cfg.use_directml);
+        assert!(cfg.restrict_charset);
     }
 }

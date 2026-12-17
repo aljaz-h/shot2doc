@@ -173,7 +173,7 @@ pub struct AppState {
     pub app_data_dir: PathBuf,
     pub resource_paths: ResourcePaths,
     pub ocr_engine: Option<Arc<OcrEngine>>,
-    pub ocr_engine_key: Option<(bool, String)>,
+    pub ocr_engine_key: Option<(bool, String, bool)>,
     pub hunspell: Option<Arc<HunspellChecker>>,
 }
 
@@ -230,6 +230,7 @@ impl AppState {
         let key = (
             self.settings.restrict_charset,
             self.settings.allowed_chars.clone(),
+            self.settings.use_directml,
         );
         if let (Some(eng), Some(existing_key)) = (&self.ocr_engine, &self.ocr_engine_key) {
             if existing_key == &key {
@@ -239,6 +240,7 @@ impl AppState {
         let mut cfg = OcrConfig::new(&self.resource_paths.models_dir);
         cfg.ort_dylib_path = self.resource_paths.ort_dll.clone();
         cfg.restrict_charset = self.settings.restrict_charset;
+        cfg.use_directml = self.settings.use_directml;
         cfg.allowed_chars = if self.settings.allowed_chars.trim().is_empty() {
             None
         } else {

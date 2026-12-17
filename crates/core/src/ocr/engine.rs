@@ -92,7 +92,12 @@ fn default_threads() -> usize {
     std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 6))
 }
 
-fn build_session(env: &Environment, model_path: &Path, threads: usize) -> Result<Session, OcrError> {
+fn build_session_with_providers(
+    env: &Environment,
+    model_path: &Path,
+    threads: usize,
+    providers: Vec<ort::ep::ExecutionProviderDispatch>,
+) -> Result<Session, OcrError> {
     let what = format!("loading {}", model_path.display());
     Session::builder(env)
         .map_err(|e| OcrError::Load(format!("{what}: {e}")))?
@@ -106,10 +111,43 @@ fn build_session(env: &Environment, model_path: &Path, threads: usize) -> Result
         .map_err(|e| OcrError::Load(format!("{what}: {e}")))?
         .with_memory_pattern(false)
         .map_err(|e| OcrError::Load(format!("{what}: {e}")))?
-        .with_execution_providers([ep::CPU::default().with_arena_allocator(false).build()])
+        .with_execution_providers(providers)
         .map_err(|e| OcrError::Load(format!("{what}: {e}")))?
         .commit_from_file(model_path)
         .map_err(|e| OcrError::Load(format!("{what}: {e}")))
+}
+
+fn build_session(
+    env: &Environment,
+    model_path: &Path,
+    threads: usize,
+    use_directml: bool,
+) -> Result<Session, OcrError> {
+    if use_directml {
+        let dml_res = build_session_with_providers(
+            env,
+            model_path,
+            threads,
+            vec![
+                ep::DirectML::default().build(),
+                ep::CPU::default().with_arena_allocator(false).build(),
+            ],
+        );
+        if let Ok(sess) = dml_res {
+            return Ok(sess);
+        }
+        eprintln!(
+            "DirectML unavailable for {}; falling back cleanly to CPU.",
+            model_path.display()
+        );
+    }
+
+    build_session_with_providers(
+        env,
+        model_path,
+        threads,
+        vec![ep::CPU::default().with_arena_allocator(false).build()],
+    )
 }
 
 /// Vocabulary mapping CTC class index to character string.
@@ -174,8 +212,8 @@ impl OrtSessions {
         let env = get_environment(config.ort_dylib_path.as_deref())?;
         let threads = config.threads.unwrap_or_else(default_threads).max(1);
 
-        let det = build_session(&env, &det_path, threads)?;
-        let rec = build_session(&env, &rec_path, threads)?;
+        let det = build_session(&env, &det_path, threads, config.use_directml)?;
+        let rec = build_session(&env, &rec_path, threads, config.use_directml)?;
 
         let vocab = {
             let meta = rec

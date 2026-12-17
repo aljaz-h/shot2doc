@@ -3,6 +3,7 @@ target/
 node_modules/
 dist/
 .venv/
+src-tauri/bundle_deps/
 *.log
 .DS_Store
 Thumbs.db
