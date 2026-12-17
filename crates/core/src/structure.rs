@@ -962,7 +962,17 @@ pub fn merge_reparsed_blocks_preserving_edits(
     image_id: &str,
     new_page_blocks: Vec<Block>,
 ) -> Vec<Block> {
-    let mut out = Vec::with_capacity(existing_blocks.len() + new_page_blocks.len());
+    let edited_ids: std::collections::HashSet<&str> = existing_blocks
+        .iter()
+        .filter(|b| b.edited_by_user && b.source_refs.iter().any(|r| r.image_id == image_id))
+        .map(|b| b.id.as_str())
+        .collect();
+    let filtered_new: Vec<Block> = new_page_blocks
+        .into_iter()
+        .filter(|nb| !edited_ids.contains(nb.id.as_str()))
+        .collect();
+
+    let mut out = Vec::with_capacity(existing_blocks.len() + filtered_new.len());
     let mut inserted_new = false;
 
     for blk in existing_blocks {
@@ -974,13 +984,13 @@ pub fn merge_reparsed_blocks_preserving_edits(
         if blk.edited_by_user {
             out.push(blk.clone());
         } else if !inserted_new {
-            out.extend(new_page_blocks.clone());
+            out.extend(filtered_new.clone());
             inserted_new = true;
         }
     }
 
     if !inserted_new {
-        out.extend(new_page_blocks);
+        out.extend(filtered_new);
     }
     out
 }

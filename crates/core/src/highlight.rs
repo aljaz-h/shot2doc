@@ -311,9 +311,9 @@ fn inspect_word_box(img: &RgbImage, r: Rect, bg: [u8; 3]) -> (Option<String>, Op
         return (None, None);
     }
 
-    // Highlight background covers >=40% of the interior band (avoiding DBNet top/bottom unclip margin)
+    // Highlight background covers >=65% of the interior band (solid fill, not thin colored text strokes)
     let chrom_frac = chromatic_mid.len() as f32 / total_mid as f32;
-    if chrom_frac >= 0.40 {
+    if chrom_frac >= 0.65 {
         if let Some(local_bg) = median_rgb(&chromatic_mid) {
             let d_bg = local_bg[0]
                 .abs_diff(bg[0])
@@ -323,7 +323,15 @@ fn inspect_word_box(img: &RgbImage, r: Rect, bg: [u8; 3]) -> (Option<String>, Op
                 .max(local_bg[1])
                 .max(local_bg[2])
                 .saturating_sub(local_bg[0].min(local_bg[1]).min(local_bg[2]));
-            if d_bg >= 28 && sat >= 20 {
+            let bg_lum = 0.299 * bg[0] as f32 + 0.587 * bg[1] as f32 + 0.114 * bg[2] as f32;
+            let loc_lum =
+                0.299 * local_bg[0] as f32 + 0.587 * local_bg[1] as f32 + 0.114 * local_bg[2] as f32;
+            let lum_ok = if bg_lum < 128.0 {
+                loc_lum >= bg_lum + 60.0
+            } else {
+                true
+            };
+            if d_bg >= 28 && sat >= 20 && lum_ok {
                 let hl_name = nearest_word_highlight(local_bg).to_string();
                 return (Some(hl_name), None);
             }
@@ -480,5 +488,16 @@ mod tests {
         assert_eq!(nearest_word_highlight([255, 240, 110]), "yellow");
         assert_eq!(nearest_word_highlight([255, 246, 148]), "yellow");
         assert_eq!(nearest_word_highlight([188, 246, 204]), "green");
+    }
+
+    #[test]
+    fn dark_mode_text_halo_is_not_mistaken_for_highlight() {
+        let img = RgbImage::from_pixel(120, 40, Rgb([23, 23, 55]));
+        let (hl, _) = inspect_word_box(
+            &img,
+            Rect { x: 10.0, y: 5.0, width: 80.0, height: 24.0 },
+            [0, 0, 0],
+        );
+        assert!(hl.is_none());
     }
 }
