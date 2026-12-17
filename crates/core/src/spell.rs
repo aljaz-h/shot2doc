@@ -197,7 +197,7 @@ pub fn iter_words(text: &str) -> Vec<(&str, usize, usize)> {
     let mut out = Vec::new();
     let mut start: Option<usize> = None;
     for (i, ch) in text.char_indices() {
-        let is_sep = ch.is_whitespace() || ch == '/' || ch == '-';
+        let is_sep = !ch.is_alphanumeric();
         if is_sep {
             if let Some(s) = start.take() {
                 if let Some(trimmed) = trim_word_punct(&text[s..i], s) {

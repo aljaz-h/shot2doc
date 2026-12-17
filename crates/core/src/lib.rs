@@ -1,6 +1,10 @@
+pub mod export_docx;
+pub mod highlight;
+pub mod join;
 pub mod layout;
 pub mod model;
 pub mod ocr;
+pub mod order;
 pub mod pipeline;
 pub mod spell;
 pub mod structure;

@@ -235,18 +235,21 @@ fn detect_sticky_bands(imgs: &[&RgbImage]) -> (u32, u32) {
             }
         }
 
+        let total_cols = ref_samples.len();
         for im in imgs {
-            let mut diff_sum = 0u32;
-            let mut cnt = 0u32;
+            let mut matched_cols = 0usize;
             for (si, x) in (0..w).step_by(step_x).enumerate() {
                 let p = im.get_pixel(x as u32, y as u32).0;
                 let m = ref_samples[si];
-                diff_sum += (p[0].abs_diff(m[0]) as u32)
+                let d = (p[0].abs_diff(m[0]) as u32)
                     + (p[1].abs_diff(m[1]) as u32)
                     + (p[2].abs_diff(m[2]) as u32);
-                cnt += 3;
+                if d <= 18 {
+                    matched_cols += 1;
+                }
             }
-            if cnt > 0 && (diff_sum as f32 / cnt as f32) <= 4.0 {
+            // Allow tiny status-bar widgets (clock minute / battery %) to differ while >=88% of row matches
+            if total_cols > 0 && (matched_cols as f32 / total_cols as f32) >= 0.88 {
                 agree_count += 1;
             }
         }

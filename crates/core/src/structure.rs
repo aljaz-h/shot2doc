@@ -345,18 +345,31 @@ fn is_top_status_bar_icon(l: &Line, img_w: f32, img_h: f32) -> bool {
         return false;
     }
     let t = l.text.trim();
-    let is_clock = t.len() <= 5
+    if t.is_empty() {
+        return true;
+    }
+    let on_left = l.r#box.x < img_w * 0.25;
+    let on_right = l.r#box.x > img_w * 0.55 || l.r#box.right() > img_w * 0.72;
+    let tokens: Vec<&str> = t.split_whitespace().collect();
+    if tokens.is_empty() || tokens.len() > 3 {
+        return false;
+    }
+    let is_clock = tokens.len() == 1
+        && t.len() <= 5
         && t.contains(':')
         && t.chars().all(|c| c.is_ascii_digit() || c == ':')
-        && l.r#box.x < img_w * 0.25;
-    let is_battery = t.trim_end_matches('%').chars().all(|c| c.is_ascii_digit())
-        && t.len() <= 4
-        && l.r#box.x > img_w * 0.70;
-    let is_status_tag = matches!(
-        t.to_ascii_uppercase().as_str(),
-        "5G" | "4G" | "3G" | "LTE" | "VOLTE" | "WIFI" | "WI-FI" | "EL" | "L" | "I"
-    ) && l.r#box.x > img_w * 0.65;
-    is_clock || is_battery || is_status_tag
+        && on_left;
+    let all_right_status = on_right
+        && tokens.iter().all(|tok| {
+            let clean = tok.trim_end_matches('%');
+            let is_bat = !clean.is_empty() && clean.chars().all(|c| c.is_ascii_digit()) && tok.len() <= 4;
+            let is_sig = matches!(
+                tok.to_ascii_uppercase().as_str(),
+                "5G" | "4G" | "3G" | "LTE" | "VOLTE" | "WIFI" | "WI-FI" | "EL" | "L" | "I"
+            );
+            is_bat || is_sig
+        });
+    is_clock || all_right_status
 }
 
 /// Identifies phone chrome lines outside the automatic crop (clock, battery, signal icons,
@@ -733,7 +746,7 @@ fn estimate_heading_margin(lines: &[Line], img_w: f32, bullet_flags: &[bool]) ->
         return 84.0;
     }
     xs.sort_by(|a, b| a.total_cmp(b));
-    xs[xs.len() / 4]
+    xs[xs.len() / 8]
 }
 
 fn looks_like_heading(text: &str, height: f32, median_h: f32) -> bool {

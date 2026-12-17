@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
     process,
@@ -6,9 +7,11 @@ use std::{
 
 use clap::{Parser, Subcommand};
 use shot2doc_core::{
-    model::Rect,
+    export_docx::export_to_docx,
+    model::{ProjectSettings, Rect},
     ocr::{OcrConfig, OcrEngine, OcrPageResult},
-    pipeline::parse_image_files,
+    order::natural_sort_cmp,
+    pipeline::{parse_image_files, process_and_join_files},
     spell::{HunspellChecker, SpellChecker},
 };
 
@@ -70,6 +73,47 @@ enum Commands {
         #[arg(long, short)]
         out: Option<PathBuf>,
     },
+    /// Join overlapping screenshots, spellcheck, detect highlights, and export a Word .docx (Milestone 3)
+    Export {
+        /// Input directory or image files
+        input: Vec<PathBuf>,
+        /// Directory containing PP-OCRv6_det_small.onnx and PP-OCRv6_rec_small.onnx
+        #[arg(long, default_value = "models")]
+        models_dir: PathBuf,
+        /// Directory containing sl_SI.aff and sl_SI.dic
+        #[arg(long, default_value = "dictionaries")]
+        dict_dir: PathBuf,
+        /// Path to onnxruntime.dll (or set ORT_DYLIB_PATH)
+        #[arg(long)]
+        ort_dll: Option<PathBuf>,
+        /// Disable restricted Slovenian character decoding
+        #[arg(long)]
+        unrestricted: bool,
+        /// Keep arrow bullets (→) instead of standard Word bullets (•)
+        #[arg(long)]
+        keep_arrows: bool,
+        /// Keep original text colors (adjusted for white paper)
+        #[arg(long)]
+        keep_colors: bool,
+        /// Apply suggested overlap order automatically
+        #[arg(long)]
+        auto_order: bool,
+        /// Keep duplicate screenshots instead of skipping them
+        #[arg(long)]
+        keep_duplicates: bool,
+        /// Preserve exact CLI file argument order instead of natural filename sort
+        #[arg(long)]
+        no_sort: bool,
+        /// Manual crop override as x,y,w,h in pixels
+        #[arg(long, value_parser = parse_rect)]
+        crop: Option<Rect>,
+        /// Optional JSON output path for full joined result and issues
+        #[arg(long)]
+        out_json: Option<PathBuf>,
+        /// Output Word .docx path
+        #[arg(long)]
+        out_docx: PathBuf,
+    },
 }
 
 fn parse_rect(s: &str) -> Result<Rect, String> {
@@ -107,7 +151,7 @@ fn is_image_file(p: &Path) -> bool {
     )
 }
 
-fn collect_inputs(input: &Path) -> Result<Vec<PathBuf>, String> {
+fn collect_inputs(input: &Path, natural_sort: bool) -> Result<Vec<PathBuf>, String> {
     if input.is_file() {
         return Ok(vec![input.to_path_buf()]);
     }
@@ -117,13 +161,35 @@ fn collect_inputs(input: &Path) -> Result<Vec<PathBuf>, String> {
             .filter_map(|e| e.ok().map(|ent| ent.path()))
             .filter(|p| p.is_file() && is_image_file(p))
             .collect();
-        files.sort();
+        if natural_sort {
+            files.sort_by(|a, b| {
+                let na = a.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                let nb = b.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                natural_sort_cmp(na, nb)
+            });
+        } else {
+            files.sort();
+        }
         if files.is_empty() {
             return Err(format!("no PNG/JPEG/WebP files found in {}", input.display()));
         }
         return Ok(files);
     }
     Err(format!("input path does not exist: {}", input.display()))
+}
+
+fn load_spell(dict_dir: &Path) -> Option<HunspellChecker> {
+    if dict_dir.join("sl_SI.dic").is_file() {
+        match HunspellChecker::load_from_dir(dict_dir) {
+            Ok(c) => Some(c),
+            Err(e) => {
+                eprintln!("Warning: could not load dictionary: {e}");
+                None
+            }
+        }
+    } else {
+        None
+    }
 }
 
 fn write_json_output(out: Option<PathBuf>, json: &str) {
@@ -167,7 +233,7 @@ fn main() {
                 }
             };
 
-            let files = match collect_inputs(&input) {
+            let files = match collect_inputs(&input, true) {
                 Ok(f) => f,
                 Err(e) => {
                     eprintln!("Error: {e}");
@@ -230,21 +296,11 @@ fn main() {
                 }
             };
 
-            let spell: Option<HunspellChecker> = if dict_dir.join("sl_SI.dic").is_file() {
-                match HunspellChecker::load_from_dir(&dict_dir) {
-                    Ok(c) => Some(c),
-                    Err(e) => {
-                        eprintln!("Warning: could not load dictionary: {e}");
-                        None
-                    }
-                }
-            } else {
-                None
-            };
+            let spell = load_spell(&dict_dir);
             let spell_ref: Option<&dyn SpellChecker> =
                 spell.as_ref().map(|c| c as &dyn SpellChecker);
 
-            let files = match collect_inputs(&input) {
+            let files = match collect_inputs(&input, true) {
                 Ok(f) => f,
                 Err(e) => {
                     eprintln!("Error: {e}");
@@ -273,6 +329,97 @@ fn main() {
                     eprintln!("Error: {e}");
                     process::exit(1);
                 }
+            }
+        }
+        Commands::Export {
+            input,
+            models_dir,
+            dict_dir,
+            ort_dll,
+            unrestricted,
+            keep_arrows,
+            keep_colors,
+            auto_order,
+            keep_duplicates,
+            no_sort,
+            crop,
+            out_json,
+            out_docx,
+        } => {
+            let mut files = Vec::new();
+            for item in &input {
+                match collect_inputs(item, !no_sort) {
+                    Ok(mut found) => files.append(&mut found),
+                    Err(e) => {
+                        eprintln!("Error: {e}");
+                        process::exit(1);
+                    }
+                }
+            }
+            if files.is_empty() {
+                eprintln!("Error: no input images provided");
+                process::exit(1);
+            }
+
+            let mut config = OcrConfig::new(models_dir);
+            config.ort_dylib_path = ort_dll;
+            config.restrict_charset = !unrestricted;
+
+            let engine = match OcrEngine::load(config) {
+                Ok(e) => e,
+                Err(e) => {
+                    eprintln!("Error: {e}");
+                    process::exit(1);
+                }
+            };
+
+            let spell = load_spell(&dict_dir);
+            let spell_ref: Option<&dyn SpellChecker> =
+                spell.as_ref().map(|c| c as &dyn SpellChecker);
+
+            let settings = ProjectSettings {
+                keep_original_text_colors: keep_colors,
+                keep_arrow_bullets: keep_arrows,
+                restrict_charset: !unrestricted,
+                ..Default::default()
+            };
+
+            let path_refs: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
+            let (out, images_map) = match process_and_join_files(
+                &engine,
+                &path_refs,
+                crop,
+                &settings,
+                spell_ref,
+                &HashSet::new(),
+                auto_order,
+                !keep_duplicates,
+            ) {
+                Ok(res) => res,
+                Err(e) => {
+                    eprintln!("Error: {e}");
+                    process::exit(1);
+                }
+            };
+
+            if let Err(e) = export_to_docx(&out.blocks, &images_map, &settings, &out_docx) {
+                eprintln!("Error exporting docx: {e}");
+                process::exit(1);
+            }
+
+            eprintln!(
+                "Exported {} blocks ({} seams, {} duplicates, {} issues) to {} in {:.1} ms",
+                out.blocks.len(),
+                out.seams.len(),
+                out.duplicates.len(),
+                out.issues.len(),
+                out_docx.display(),
+                out.total_ms
+            );
+
+            if let Some(json_path) = out_json {
+                let json = serde_json::to_string_pretty(&out).unwrap();
+                write_json_output(Some(json_path), &json);
             }
         }
     }
