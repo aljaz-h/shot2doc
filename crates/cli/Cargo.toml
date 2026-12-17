@@ -1,0 +1,10 @@
+[package]
+name = "shot2doc-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+clap.workspace = true
+serde_json.workspace = true
+shot2doc-core = { path = "../core" }

@@ -1,0 +1,13 @@
+[package]
+name = "shot2doc-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+docx-rs.workspace = true
+image.workspace = true
+ort.workspace = true
+serde.workspace = true
+spellbook.workspace = true
+thiserror.workspace = true
