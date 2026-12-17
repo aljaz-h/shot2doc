@@ -1,0 +1,8 @@
+fixtures/real/
+target/
+node_modules/
+dist/
+.venv/
+*.log
+.DS_Store
+Thumbs.db
