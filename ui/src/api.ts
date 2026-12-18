@@ -52,11 +52,11 @@ export async function pickFolder(defaultPath?: string): Promise<string | null> {
 
 export const api = {
   getAppVersion: async (): Promise<string> => {
-    if (window.__SHOT2DOC_MOCK__) return "0.1.0";
+    if (window.__SHOT2DOC_MOCK__) return "0.2.0";
     try {
       return await getVersion();
     } catch {
-      return "0.1.0";
+      return "0.2.0";
     }
   },
   getInitialState: () => call<AppSnapshot>("get_initial_state"),

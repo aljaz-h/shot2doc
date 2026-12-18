@@ -52,3 +52,9 @@
 - Focused CheckView's top pixel snippet around the flagged word using `OcrLine.char_spans` (`issueFocus.ts`), framed the exact crop region on the bottom `"Where it came from"` context band, and added click-to-enlarge native `<dialog>` lightbox views for full line width and full screenshot (`ImageLightboxDialog.tsx`).
 - Added `"Saved!"` checkmark button animation and confirmation banner (`SaveView.tsx`, `app.css`) with localized `en`/`sl` strings (`i18n.ts`).
 - Verified visually via Chrome CDP across Light/Dark & `en`/`sl`, verified `cargo test --workspace` (`35 passed; 0 failed`), and rebuilt `target\release\bundle\nsis\Shot2Doc_0.1.0_x64-setup.exe` (`342.65 MiB`).
+
+## v0.2.0 — Installer Version Label, Finish-Page Launch Fix & Pre-Install System Check (Done)
+- Added app version pill badge and version string inside Settings (`SettingsModal.tsx`, `api.ts`, `i18n.ts`).
+- Added `LaunchShot2Doc` (`NSIS_HOOK_PREFINISHPAGE` in `src-tauri/nsis/hooks.nsh`) falling back to `Exec` if `nsis_tauri_utils::RunAsUser` silently fails when Windows Secondary Logon (`seclogon`) is disabled.
+- Added pre-install **System Check** wizard page (`src-tauri/nsis/system-check.nsh` wired into `src-tauri/nsis/installer.nsi` + `tauri.conf.json`): checks 64-bit Windows 10/11, CPU model/threads/AVX2, RAM, free disk space (`>= 600 MB`), and WebView2 presence before copying files, displaying an estimated speed tier (`Fast` / `Good` / `Slow`) and blocking only hard incompatibilities.
+- Bumped version to `0.2.0` (`Cargo.toml`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `ui/package.json`, `ui/src/api.ts`), verified `cargo test --workspace` (`35 passed; 0 failed`), built `target\release\bundle\nsis\Shot2Doc_0.2.0_x64-setup.exe` (`342.66 MiB`), and verified silent install (`InstallExitCode=0`).
