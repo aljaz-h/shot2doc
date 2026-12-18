@@ -15,6 +15,8 @@ use shot2doc_core::{
     spell::{HunspellChecker, SpellChecker},
 };
 
+use crate::diagnostics;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     pub theme_mode: String, // "system" | "light" | "dark"
@@ -119,6 +121,8 @@ pub struct AppSnapshot {
     pub default_documents_dir: String,
     pub restored_session: bool,
     pub ort_available: bool,
+    pub last_error: Option<String>,
+    pub previous_crash_report: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -175,6 +179,8 @@ pub struct AppState {
     pub ocr_engine: Option<Arc<OcrEngine>>,
     pub ocr_engine_key: Option<(bool, String, bool)>,
     pub hunspell: Option<Arc<HunspellChecker>>,
+    pub last_error: Option<String>,
+    pub previous_crash_report: Option<String>,
 }
 
 impl AppState {
@@ -191,6 +197,8 @@ impl AppState {
         let hunspell = HunspellChecker::load_from_dir(&resource_paths.dict_dir)
             .ok()
             .map(Arc::new);
+
+        let previous_crash_report = diagnostics::read_pending_crash(&app_data_dir);
 
         let mut state = Self {
             project: new_empty_project(&settings),
@@ -220,6 +228,8 @@ impl AppState {
             ocr_engine: None,
             ocr_engine_key: None,
             hunspell,
+            last_error: None,
+            previous_crash_report,
         };
 
         state.try_load_autosave();
@@ -396,6 +406,8 @@ impl AppState {
             default_documents_dir: resolve_documents_dir().display().to_string(),
             restored_session: self.restored_session,
             ort_available: self.resource_paths.ort_dll.is_some(),
+            last_error: self.last_error.clone(),
+            previous_crash_report: self.previous_crash_report.clone(),
         }
     }
 }

@@ -108,4 +108,14 @@ export const api = {
     call<AppSnapshot>("remove_custom_dict_word", { word }),
   showInFolder: (path: string) => call<void>("show_in_folder", { path }),
   openFilePath: (path: string) => call<void>("open_file_path", { path }),
+  logFrontendError: async (source: string, message: string, stack?: string) => {
+    try {
+      await call<void>("log_frontend_error", { source, message, stack: stack ?? null });
+    } catch {
+      // Avoid cascading loops if backend logging itself fails
+    }
+  },
+  dismissErrorState: () => call<AppSnapshot>("dismiss_error_state"),
+  getDiagnosticReport: () => call<string>("get_diagnostic_report"),
+  openLogsFolder: () => call<void>("open_logs_folder"),
 };

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { api, listenUpdates } from "./api";
 import { AddView } from "./components/AddView";
 import { CheckView } from "./components/CheckView";
+import { ErrorReportModal } from "./components/ErrorReportModal";
 import { SaveView } from "./components/SaveView";
 import { SettingsModal } from "./components/SettingsModal";
 import { TopBar } from "./components/TopBar";
@@ -22,6 +23,7 @@ function detectWindowsLang(): Lang {
 export const App: React.FC = () => {
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [showSettings, setShowSettings] = useState<boolean>(false);
+  const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [winTheme, setWinTheme] = useState<"light" | "dark">(detectWindowsTheme);
   const [winLang] = useState<Lang>(detectWindowsLang);
 
@@ -34,8 +36,36 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const onWinError = (ev: ErrorEvent) => {
+      const msg = ev.message || "Unexpected application error";
+      const stack = ev.error?.stack || `${ev.filename || ""}:${ev.lineno || 0}:${ev.colno || 0}`;
+      const formatted = `${msg}\n\n${stack}`;
+      setRuntimeError(formatted);
+      void api.logFrontendError("window.error", msg, stack);
+    };
+    const onRejection = (ev: PromiseRejectionEvent) => {
+      const reason = ev.reason;
+      const msg = reason instanceof Error ? reason.message : String(reason);
+      const stack = reason instanceof Error ? (reason.stack || "") : "";
+      const formatted = stack && !stack.includes(msg) ? `${msg}\n\n${stack}` : (stack || msg);
+      setRuntimeError(formatted);
+      void api.logFrontendError("unhandledrejection", msg, stack);
+    };
+    window.addEventListener("error", onWinError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onWinError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, []);
+
+  useEffect(() => {
     let unlisten: (() => void) | undefined;
-    api.getInitialState().then(setSnapshot).catch(console.error);
+    api.getInitialState().then(setSnapshot).catch((err) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      setRuntimeError(msg);
+      void api.logFrontendError("get_initial_state", msg, err instanceof Error ? err.stack : undefined);
+    });
     listenUpdates((next) => setSnapshot(next))
       .then((fn) => {
         unlisten = fn;
@@ -131,6 +161,30 @@ export const App: React.FC = () => {
           }
         />
       )}
+
+      {(() => {
+        const isCrash = Boolean(snapshot.previous_crash_report);
+        const modalDetails =
+          snapshot.previous_crash_report || snapshot.last_error || runtimeError || "";
+        return (
+          <ErrorReportModal
+            open={Boolean(modalDetails)}
+            isCrash={isCrash}
+            details={modalDetails}
+            lang={effectiveLang}
+            onDismiss={async () => {
+              setRuntimeError(null);
+              if (snapshot.previous_crash_report || snapshot.last_error) {
+                try {
+                  setSnapshot(await api.dismissErrorState());
+                } catch {
+                  // Already dismissed locally
+                }
+              }
+            }}
+          />
+        );
+      })()}
     </div>
   );
 };

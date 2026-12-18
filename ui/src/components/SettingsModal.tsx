@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { RotateCcw, Trash2, X } from "lucide-react";
+import { Check, Copy, Folder, RotateCcw, Trash2, X } from "lucide-react";
 import { api } from "../api";
 import { AppSettings } from "../types";
 import { strings, Lang } from "../i18n";
+import { copyTextToClipboard } from "../utils/clipboard";
 
 interface Props {
   lang: Lang;
@@ -27,6 +28,7 @@ export const SettingsModal: React.FC<Props> = ({
   const t = strings[lang];
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [appVersion, setAppVersion] = useState<string>("");
+  const [copiedDiag, setCopiedDiag] = useState<boolean>(false);
 
   useEffect(() => {
     let alive = true;
@@ -196,6 +198,37 @@ export const SettingsModal: React.FC<Props> = ({
               </p>
             )}
             <p className="soft-text">{t.aboutText}</p>
+          </section>
+
+          <section className="settings-section">
+            <h3>{t.diagnosticsSection}</h3>
+            <div className="pill-group">
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={async () => {
+                  const report = await api.getDiagnosticReport();
+                  const ok = await copyTextToClipboard(report);
+                  if (ok) {
+                    setCopiedDiag(true);
+                    window.setTimeout(() => setCopiedDiag(false), 2200);
+                  }
+                }}
+              >
+                {copiedDiag ? <Check size={16} /> : <Copy size={16} />}
+                <span>{copiedDiag ? t.diagnosticsCopied : t.copyDiagnosticsBtn}</span>
+              </button>
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => {
+                  void api.openLogsFolder().catch(() => {});
+                }}
+              >
+                <Folder size={16} />
+                <span>{t.openLogsFolderBtn}</span>
+              </button>
+            </div>
           </section>
         </div>
       </div>

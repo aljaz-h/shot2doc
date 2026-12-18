@@ -27,8 +27,11 @@ use shot2doc_core::{
 };
 use tauri::{AppHandle, Emitter, State};
 
-use crate::state::{
-    AppSettings, AppSnapshot, AppState, UndoFrame, new_empty_project, resolve_documents_dir,
+use crate::{
+    diagnostics,
+    state::{
+        AppSettings, AppSnapshot, AppState, UndoFrame, new_empty_project, resolve_documents_dir,
+    },
 };
 
 type SharedState = Arc<Mutex<AppState>>;
@@ -214,6 +217,12 @@ fn refresh_suggested_crops_and_occlusions(st: &mut AppState) {
     }
 }
 
+pub(crate) fn next_pending_ocr_index(images: &[ImageEntry]) -> Option<usize> {
+    images
+        .iter()
+        .position(|e| matches!(e.status, ImageStatus::Ready | ImageStatus::Reading))
+}
+
 fn spawn_ocr_worker(app: AppHandle, shared: SharedState) {
     {
         let mut st = match shared.lock() {
@@ -227,7 +236,7 @@ fn spawn_ocr_worker(app: AppHandle, shared: SharedState) {
             .project
             .images
             .iter()
-            .filter(|e| e.status != ImageStatus::Done)
+            .filter(|e| matches!(e.status, ImageStatus::Ready | ImageStatus::Reading))
             .count();
         if pending_total == 0 {
             finalize_after_ocr(&mut st);
@@ -264,11 +273,7 @@ fn spawn_ocr_worker(app: AppHandle, shared: SharedState) {
                     emit_update(&app, &snap);
                     return;
                 }
-                let next_idx = st
-                    .project
-                    .images
-                    .iter()
-                    .position(|e| e.status != ImageStatus::Done);
+                let next_idx = next_pending_ocr_index(&st.project.images);
                 let Some(idx) = next_idx else {
                     st.ocr_running = false;
                     st.ocr_current_id = None;
@@ -286,7 +291,7 @@ fn spawn_ocr_worker(app: AppHandle, shared: SharedState) {
                     .project
                     .images
                     .iter()
-                    .filter(|e| e.status == ImageStatus::Done)
+                    .filter(|e| matches!(e.status, ImageStatus::Done | ImageStatus::Failed))
                     .count();
                 st.ocr_total_count = st.project.images.len();
 
@@ -300,20 +305,43 @@ fn spawn_ocr_worker(app: AppHandle, shared: SharedState) {
             };
 
             let (idx, mut entry, eng_res, img_res, keep_colors, _s) = next_job;
-            let ocr_result = match (eng_res, img_res) {
-                (Ok(engine), Ok(im)) => {
-                    let crop = effective_crop(&entry);
-                    let is_manual = entry.manual_crop.is_some();
-                    let dark = detect_dark_mode(&im, crop);
-                    entry.dark_mode = dark;
-                    let diags = detect_diagrams(&im, crop, &entry.occlusions);
-                    let start_t = std::time::Instant::now();
-                    match engine.recognize_image(&im, &entry.id, &entry.path, dark) {
-                        Ok(ocr_res) => Ok((im, ocr_res, crop, is_manual, diags, start_t.elapsed().as_secs_f64() * 1000.0)),
-                        Err(e) => Err(e.to_string()),
+            let ocr_attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                match (eng_res, img_res) {
+                    (Ok(engine), Ok(im)) => {
+                        let crop = effective_crop(&entry);
+                        let is_manual = entry.manual_crop.is_some();
+                        let dark = detect_dark_mode(&im, crop);
+                        entry.dark_mode = dark;
+                        let diags = detect_diagrams(&im, crop, &entry.occlusions);
+                        let start_t = std::time::Instant::now();
+                        match engine.recognize_image(&im, &entry.id, &entry.path, dark) {
+                            Ok(ocr_res) => Ok((
+                                im,
+                                ocr_res,
+                                crop,
+                                is_manual,
+                                diags,
+                                start_t.elapsed().as_secs_f64() * 1000.0,
+                            )),
+                            Err(e) => Err(e.to_string()),
+                        }
                     }
+                    (Err(e), _) | (_, Err(e)) => Err(e),
                 }
-                (Err(e), _) | (_, Err(e)) => Err(e),
+            }));
+
+            let ocr_result = match ocr_attempt {
+                Ok(res) => res,
+                Err(payload) => {
+                    let msg = if let Some(s) = payload.downcast_ref::<&str>() {
+                        (*s).to_string()
+                    } else if let Some(s) = payload.downcast_ref::<String>() {
+                        s.clone()
+                    } else {
+                        "Unexpected OCR engine panic".to_string()
+                    };
+                    Err(format!("OCR crashed while reading {}: {msg}", entry.id))
+                }
             };
 
             let mut st = match shared.lock() {
@@ -358,7 +386,10 @@ fn spawn_ocr_worker(app: AppHandle, shared: SharedState) {
                         },
                     );
                 }
-                Err(_) => {
+                Err(err_msg) => {
+                    let full_err = format!("Failed to read \"{}\": {}", entry.id, err_msg);
+                    diagnostics::append_log(&st.app_data_dir, "ERROR", "ocr", &full_err);
+                    st.last_error = Some(full_err);
                     if let Some(target_entry) = st.project.images.iter_mut().find(|e| e.id == entry.id) {
                         target_entry.status = ImageStatus::Failed;
                     }
@@ -369,7 +400,7 @@ fn spawn_ocr_worker(app: AppHandle, shared: SharedState) {
                 .project
                 .images
                 .iter()
-                .filter(|e| e.status == ImageStatus::Done)
+                .filter(|e| matches!(e.status, ImageStatus::Done | ImageStatus::Failed))
                 .count();
             st.ocr_total_count = st.project.images.len();
             st.save_autosave();
@@ -1401,7 +1432,10 @@ pub fn export_docx(
     state: State<'_, SharedState>,
 ) -> Result<AppSnapshot, String> {
     let mut st = state.lock().map_err(|e| e.to_string())?;
-    apply_export_docx(&mut st, &file_name, folder_path)?;
+    if let Err(err) = apply_export_docx(&mut st, &file_name, folder_path) {
+        diagnostics::append_log(&st.app_data_dir, "ERROR", "export_docx", &err);
+        return Err(err);
+    }
     let snap = st.snapshot();
     emit_update(&app, &snap);
     Ok(snap)
@@ -1458,6 +1492,57 @@ pub fn open_file_path(path: String) -> Result<(), String> {
     {
         std::process::Command::new("cmd")
             .args(["/C", "start", "", &path])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn log_frontend_error(
+    source: String,
+    message: String,
+    stack: Option<String>,
+    state: State<'_, SharedState>,
+) -> Result<(), String> {
+    let st = state.lock().map_err(|e| e.to_string())?;
+    let detail = match stack {
+        Some(s) if !s.trim().is_empty() => format!("{message}\n{s}"),
+        _ => message,
+    };
+    diagnostics::append_log(&st.app_data_dir, "ERROR", &source, &detail);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn dismiss_error_state(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+) -> Result<AppSnapshot, String> {
+    let mut st = state.lock().map_err(|e| e.to_string())?;
+    st.last_error = None;
+    st.previous_crash_report = None;
+    diagnostics::clear_pending_crash(&st.app_data_dir);
+    let snap = st.snapshot();
+    emit_update(&app, &snap);
+    Ok(snap)
+}
+
+#[tauri::command]
+pub fn get_diagnostic_report(state: State<'_, SharedState>) -> Result<String, String> {
+    let st = state.lock().map_err(|e| e.to_string())?;
+    Ok(diagnostics::collect_diagnostic_report(&st))
+}
+
+#[tauri::command]
+pub fn open_logs_folder(state: State<'_, SharedState>) -> Result<(), String> {
+    let st = state.lock().map_err(|e| e.to_string())?;
+    let dir = diagnostics::logs_dir(&st.app_data_dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(&dir)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
@@ -1650,5 +1735,38 @@ mod tests {
         assert_eq!(st.project.blocks[1].runs[0].text, "Nova vrstica po novem obrezu.");
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn failed_ocr_image_is_skipped_not_retried_forever() {
+        let images = vec![
+            ImageEntry {
+                id: "shot1.png".to_string(),
+                path: "shot1.png".to_string(),
+                order: 0,
+                width: 720,
+                height: 1600,
+                suggested_crop: None,
+                manual_crop: None,
+                page_rect: None,
+                occlusions: Vec::new(),
+                dark_mode: false,
+                status: ImageStatus::Done,
+            },
+            ImageEntry {
+                id: "shot2.png".to_string(),
+                path: "shot2.png".to_string(),
+                order: 1,
+                width: 720,
+                height: 1600,
+                suggested_crop: None,
+                manual_crop: None,
+                page_rect: None,
+                occlusions: Vec::new(),
+                dark_mode: false,
+                status: ImageStatus::Failed,
+            },
+        ];
+        assert_eq!(next_pending_ocr_index(&images), None);
     }
 }

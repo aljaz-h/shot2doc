@@ -1,4 +1,5 @@
 pub mod commands;
+pub mod diagnostics;
 pub mod state;
 
 use std::sync::{Arc, Mutex};
@@ -7,7 +8,10 @@ use state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let state = Arc::new(Mutex::new(AppState::new()));
+    let app_data_dir = state::resolve_app_data_dir();
+    diagnostics::install_panic_hook(app_data_dir.clone());
+    diagnostics::append_log(&app_data_dir, "INFO", "app", &format!("Starting Shot2Doc v{}", env!("CARGO_PKG_VERSION")));
+    let state = Arc::new(Mutex::new(AppState::new_in_dir(app_data_dir)));
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -40,6 +44,10 @@ pub fn run() {
             commands::remove_custom_dict_word,
             commands::show_in_folder,
             commands::open_file_path,
+            commands::log_frontend_error,
+            commands::dismiss_error_state,
+            commands::get_diagnostic_report,
+            commands::open_logs_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Shot2Doc");

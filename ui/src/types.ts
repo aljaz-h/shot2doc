@@ -165,4 +165,6 @@ export interface AppSnapshot {
   default_documents_dir: string;
   restored_session: boolean;
   ort_available: boolean;
+  last_error?: string | null;
+  previous_crash_report?: string | null;
 }

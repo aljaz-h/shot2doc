@@ -1244,6 +1244,15 @@
   padding: 10px 14px;
   font-size: 14px;
   font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.save-error-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 @keyframes savePop {
@@ -1629,4 +1638,95 @@ dialog.modal-lightbox[open] {
   border-radius: 4px;
   pointer-events: none;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
+/* ErrorBoundary & Copyable Crash / Error Modal */
+.error-boundary-shell {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+}
+
+.error-boundary-card {
+  width: 100%;
+  max-width: 640px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.error-boundary-card h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+dialog.modal-error {
+  display: none;
+  padding: 0;
+  margin: auto;
+  max-width: min(92vw, 660px);
+  max-height: 88vh;
+  color: var(--text);
+}
+
+dialog.modal-error[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.error-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.error-title-icon {
+  color: var(--danger);
+  flex-shrink: 0;
+}
+
+.error-modal-body {
+  padding: 18px 22px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.error-details-pre {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.45;
+  max-height: 280px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.error-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.error-dismiss-form {
+  margin-left: auto;
 }

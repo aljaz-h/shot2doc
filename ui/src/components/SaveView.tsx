@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, CheckCircle2, Download, ExternalLink, Folder, HelpCircle } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Copy, Download, ExternalLink, Folder, HelpCircle } from "lucide-react";
 import { api, pickFolder } from "../api";
 import { AppSnapshot } from "../types";
 import { Lang, strings } from "../i18n";
+import { copyTextToClipboard } from "../utils/clipboard";
 
 interface Props {
   lang: Lang;
@@ -33,6 +34,7 @@ export const SaveView: React.FC<Props> = ({
   const [justSaved, setJustSaved] = useState<boolean>(false);
   const [savePulseKey, setSavePulseKey] = useState<number>(0);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [copiedErr, setCopiedErr] = useState<boolean>(false);
   const savedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -199,7 +201,21 @@ export const SaveView: React.FC<Props> = ({
 
           {saveError && (
             <div className="save-error-banner" role="alert">
-              <span>{t.saveErrorPrefix} {saveError}</span>
+              <span className="save-error-text">{t.saveErrorPrefix} {saveError}</span>
+              <button
+                type="button"
+                className="secondary-btn compact-btn"
+                onClick={async () => {
+                  const ok = await copyTextToClipboard(`${t.saveErrorPrefix} ${saveError}`);
+                  if (ok) {
+                    setCopiedErr(true);
+                    window.setTimeout(() => setCopiedErr(false), 2000);
+                  }
+                }}
+              >
+                {copiedErr ? <Check size={14} /> : <Copy size={14} />}
+                <span>{copiedErr ? t.errorCopied : t.copyErrorShort}</span>
+              </button>
             </div>
           )}
 
