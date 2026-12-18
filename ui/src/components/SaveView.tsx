@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { ArrowLeft, Download, ExternalLink, Folder, HelpCircle } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, CheckCircle2, Download, ExternalLink, Folder, HelpCircle } from "lucide-react";
 import { api, pickFolder } from "../api";
 import { AppSnapshot } from "../types";
 import { Lang, strings } from "../i18n";
@@ -30,10 +30,22 @@ export const SaveView: React.FC<Props> = ({
     settings.last_save_dir || default_documents_dir
   );
   const [saving, setSaving] = useState<boolean>(false);
+  const [justSaved, setJustSaved] = useState<boolean>(false);
+  const [savePulseKey, setSavePulseKey] = useState<number>(0);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const savedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setFileName(project.name || "Infekcija");
   }, [project.name]);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+    };
+  }, []);
 
   const headingsCount = project.blocks.filter(
     (b) => b.kind === "heading" || b.kind === "title" || b.kind === "subtitle"
@@ -45,14 +57,29 @@ export const SaveView: React.FC<Props> = ({
     const picked = await pickFolder(targetDir);
     if (picked) {
       setTargetDir(picked);
+      setJustSaved(false);
+      setSaveError(null);
     }
   };
 
   const handleSave = async () => {
+    if (savedTimerRef.current !== null) {
+      window.clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = null;
+    }
     setSaving(true);
+    setSaveError(null);
     try {
       const next = await api.exportDocx(fileName, targetDir);
       onRefreshSnapshot(next);
+      setJustSaved(true);
+      setSavePulseKey((k) => k + 1);
+      savedTimerRef.current = window.setTimeout(() => {
+        setJustSaved(false);
+        savedTimerRef.current = null;
+      }, 2600);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
     }
@@ -131,7 +158,11 @@ export const SaveView: React.FC<Props> = ({
               type="text"
               className="text-input"
               value={fileName}
-              onChange={(e) => setFileName(e.target.value)}
+              onChange={(e) => {
+                setFileName(e.target.value);
+                setJustSaved(false);
+                setSaveError(null);
+              }}
             />
           </label>
 
@@ -147,10 +178,45 @@ export const SaveView: React.FC<Props> = ({
             </button>
           </div>
 
-          <button type="button" className="primary-btn full-btn" disabled={saving} onClick={handleSave}>
-            <span>{saving ? t.saving : t.saveAsWord.replace(" ↓", "")}</span>
-            <Download size={18} />
+          <button
+            type="button"
+            className={`primary-btn full-btn ${justSaved ? "is-saved" : ""}`}
+            disabled={saving}
+            onClick={handleSave}
+          >
+            {justSaved ? (
+              <>
+                <Check size={19} strokeWidth={2.8} className="save-check-icon" />
+                <span>{t.savedSuccessBtn}</span>
+              </>
+            ) : (
+              <>
+                <span>{saving ? t.saving : t.saveAsWord.replace(" ↓", "")}</span>
+                <Download size={18} />
+              </>
+            )}
           </button>
+
+          {saveError && (
+            <div className="save-error-banner" role="alert">
+              <span>{t.saveErrorPrefix} {saveError}</span>
+            </div>
+          )}
+
+          {last_saved_docx && (
+            <div
+              key={savePulseKey}
+              className={`save-success-banner ${savePulseKey > 0 ? "is-fresh" : ""}`}
+              role="status"
+              aria-live="polite"
+            >
+              <CheckCircle2 size={19} className="save-banner-icon" />
+              <div className="save-banner-text">
+                <strong>{t.savedBannerTitle(folderLabel(last_saved_docx))}</strong>
+                <span className="save-banner-path">{last_saved_docx}</span>
+              </div>
+            </div>
+          )}
 
           {last_saved_docx && (
             <div className="post-save-row">

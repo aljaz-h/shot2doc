@@ -10,6 +10,7 @@ import {
   Heading,
   Highlighter,
   List,
+  Maximize2,
   Merge,
   Plus,
   RotateCcw,
@@ -20,7 +21,13 @@ import {
 import { api, pickImageFiles } from "../api";
 import { AppSnapshot, Block, Issue, Rect, Run } from "../types";
 import { Lang, localizeIssueReason, strings } from "../i18n";
+import {
+  computeIssueCropGeometry,
+  utf8ByteLength,
+  utf8ByteOffsetToCharIndex,
+} from "../utils/issueFocus";
 import { CropModal } from "./CropModal";
+import { ImageLightboxDialog } from "./ImageLightboxDialog";
 import { PictureCropModal } from "./PictureCropModal";
 
 interface Props {
@@ -37,19 +44,6 @@ function blockPlainText(b: Block): string {
 function extractQuotedWord(reason: string): string {
   const m = reason.match(/“([^”]+)”/);
   return m ? m[1] : "";
-}
-
-function utf8ByteOffsetToCharIndex(str: string, byteOffset: number): number {
-  const encoder = new TextEncoder();
-  let bytes = 0;
-  let chars = 0;
-  for (const ch of str) {
-    const bLen = encoder.encode(ch).length;
-    if (bytes + bLen > byteOffset) break;
-    bytes += bLen;
-    chars += ch.length;
-  }
-  return chars;
 }
 
 export const CheckView: React.FC<Props> = ({
@@ -83,6 +77,7 @@ export const CheckView: React.FC<Props> = ({
 
   const [picCropTarget, setPicCropTarget] = useState<Block | null>(null);
   const [adjustCropIdx, setAdjustCropIdx] = useState<number | null>(null);
+  const [lightboxMode, setLightboxMode] = useState<"wide" | "full" | null>(null);
 
   const blockRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -135,12 +130,22 @@ export const CheckView: React.FC<Props> = ({
     return blocks.find((b) => b.id === currentIssue.block_id) ?? null;
   }, [currentIssue, blocks]);
 
+  const issueGeometry = useMemo(
+    () => computeIssueCropGeometry(currentIssue, sourceBlock, snapshot.pages, images),
+    [currentIssue, sourceBlock, snapshot.pages, images]
+  );
+
   const activeSourceRef = sourceBlock?.source_refs[0] ?? null;
   const activeSourceImgIdx = useMemo(() => {
+    if (issueGeometry) return issueGeometry.imageIndex;
     if (!activeSourceRef) return null;
     const idx = images.findIndex((i) => i.id === activeSourceRef.image_id);
     return idx >= 0 ? idx + 1 : null;
-  }, [activeSourceRef, images]);
+  }, [issueGeometry, activeSourceRef, images]);
+
+  useEffect(() => {
+    setLightboxMode(null);
+  }, [currentIssue?.id]);
 
   useEffect(() => {
     let alive = true;
@@ -181,21 +186,28 @@ export const CheckView: React.FC<Props> = ({
       }
     }
 
-    if (activeSourceRef) {
+    if (issueGeometry) {
+      api.getImagePreview(issueGeometry.imageId, issueGeometry.focusCropRect, 640).then((u) => {
+        if (alive) setZoomedCropUrl(u);
+      });
+      api.getImagePreview(issueGeometry.imageId, issueGeometry.miniContextRect, 480).then((u) => {
+        if (alive) setMiniSourceUrl(u);
+      });
+    } else if (activeSourceRef) {
       const entry = images.find((i) => i.id === activeSourceRef.image_id);
-      const pad = 18;
+      const pad = 20;
       const b = activeSourceRef.box;
-      const zoomH = Math.min(b.height + pad * 2, 110);
+      const zoomH = Math.min(b.height + pad * 2, 120);
       const zoomRect: Rect = {
         x: Math.max(0, b.x - pad),
         y: Math.max(0, b.y - pad),
         width: Math.min((entry?.width ?? 720) - Math.max(0, b.x - pad), b.width + pad * 2),
         height: Math.min((entry?.height ?? 1600) - Math.max(0, b.y - pad), zoomH),
       };
-      api.getImagePreview(activeSourceRef.image_id, zoomRect, 420).then((u) => {
+      api.getImagePreview(activeSourceRef.image_id, zoomRect, 640).then((u) => {
         if (alive) setZoomedCropUrl(u);
       });
-      api.getImagePreview(activeSourceRef.image_id, null, 280).then((u) => {
+      api.getImagePreview(activeSourceRef.image_id, null, 480).then((u) => {
         if (alive) setMiniSourceUrl(u);
       });
     }
@@ -209,7 +221,7 @@ export const CheckView: React.FC<Props> = ({
     return () => {
       alive = false;
     };
-  }, [currentIssue?.id, sourceBlock?.id]);
+  }, [currentIssue?.id, sourceBlock?.id, issueGeometry]);
 
   const jumpToIssue = (iss: Issue) => {
     const idx = openIssues.findIndex((o) => o.id === iss.id);
@@ -323,8 +335,9 @@ export const CheckView: React.FC<Props> = ({
     }
 
     // Highlight inline issue mark ranges cleanly
+    const totalBytes = utf8ByteLength(fullText);
     const marks = blkOpenIssues
-      .filter((i) => i.range[1] > i.range[0] && i.range[1] <= fullText.length)
+      .filter((i) => i.range[1] > i.range[0] && i.range[1] <= totalBytes)
       .map((i) => ({
         iss: i,
         start: utf8ByteOffsetToCharIndex(fullText, i.range[0]),
@@ -702,11 +715,33 @@ export const CheckView: React.FC<Props> = ({
                         : localizeIssueReason(currentIssue.reason, lang) || t.layoutPrompt}
               </p>
 
-              {/* Zoomed original pixel strip */}
+              {/* Zoomed original pixel strip focused on the flagged word (click to see full width) */}
               {currentIssue.kind !== "possible_gap" && zoomedCropUrl && (
-                <div className="zoom-preview-box">
-                  <img src={zoomedCropUrl} alt="" className="zoom-preview-img" />
-                </div>
+                <button
+                  type="button"
+                  className="zoom-preview-btn"
+                  onClick={() => issueGeometry && setLightboxMode("wide")}
+                  title={t.clickToEnlarge}
+                  aria-label={t.clickToEnlarge}
+                >
+                  <div className="zoom-preview-stage">
+                    <img src={zoomedCropUrl} alt="" className="zoom-preview-img" />
+                    {issueGeometry?.wordRect && (
+                      <div
+                        className="zoom-word-highlight"
+                        style={{
+                          left: `${((issueGeometry.wordRect.x - issueGeometry.focusCropRect.x) / issueGeometry.focusCropRect.width) * 100}%`,
+                          top: `${((issueGeometry.wordRect.y - issueGeometry.focusCropRect.y) / issueGeometry.focusCropRect.height) * 100}%`,
+                          width: `${(issueGeometry.wordRect.width / issueGeometry.focusCropRect.width) * 100}%`,
+                          height: `${(issueGeometry.wordRect.height / issueGeometry.focusCropRect.height) * 100}%`,
+                        }}
+                      />
+                    )}
+                  </div>
+                  <span className="preview-enlarge-badge" aria-hidden="true">
+                    <Maximize2 size={13} />
+                  </span>
+                </button>
               )}
 
               {/* Possible gap two-frame preview */}
@@ -906,29 +941,50 @@ export const CheckView: React.FC<Props> = ({
           )
         )}
 
-        {/* Mini screenshot preview showing where it came from */}
+        {/* Mini screenshot preview showing where it came from (click to enlarge) */}
         <div className="source-mini-card">
-          <span className="soft-text">{t.whereItCameFrom(activeSourceImgIdx)}</span>
+          <div className="source-mini-header">
+            <span className="soft-text">{t.whereItCameFrom(activeSourceImgIdx)}</span>
+          </div>
           {miniSourceUrl ? (
-            <div className="source-mini-frame">
-              <img src={miniSourceUrl} alt="" />
-              {activeSourceRef && activeSourceImgIdx && images[activeSourceImgIdx - 1] && (
-                <div
-                  className="source-mini-box"
-                  style={{
-                    left: `${(activeSourceRef.box.x / images[activeSourceImgIdx - 1].width) * 100}%`,
-                    top: `${(activeSourceRef.box.y / images[activeSourceImgIdx - 1].height) * 100}%`,
-                    width: `${(activeSourceRef.box.width / images[activeSourceImgIdx - 1].width) * 100}%`,
-                    height: `${(activeSourceRef.box.height / images[activeSourceImgIdx - 1].height) * 100}%`,
-                  }}
-                />
-              )}
-            </div>
+            <button
+              type="button"
+              className="source-mini-btn"
+              onClick={() => issueGeometry && setLightboxMode("full")}
+              title={t.clickToEnlarge}
+              aria-label={t.clickToEnlarge}
+            >
+              <div className="source-mini-stage">
+                <img src={miniSourceUrl} alt="" />
+                {issueGeometry && (
+                  <div
+                    className="source-mini-crop-box"
+                    style={{
+                      left: `${((issueGeometry.focusCropRect.x - issueGeometry.miniContextRect.x) / issueGeometry.miniContextRect.width) * 100}%`,
+                      top: `${((issueGeometry.focusCropRect.y - issueGeometry.miniContextRect.y) / issueGeometry.miniContextRect.height) * 100}%`,
+                      width: `${(issueGeometry.focusCropRect.width / issueGeometry.miniContextRect.width) * 100}%`,
+                      height: `${(issueGeometry.focusCropRect.height / issueGeometry.miniContextRect.height) * 100}%`,
+                    }}
+                  />
+                )}
+              </div>
+              <span className="preview-enlarge-badge" aria-hidden="true">
+                <Maximize2 size={13} />
+              </span>
+            </button>
           ) : (
             <p className="soft-text">{t.selectBlockHint}</p>
           )}
         </div>
       </aside>
+
+      <ImageLightboxDialog
+        open={lightboxMode !== null}
+        initialMode={lightboxMode ?? "wide"}
+        lang={lang}
+        geometry={issueGeometry}
+        onClose={() => setLightboxMode(null)}
+      />
 
       {picCropTarget && (
         <PictureCropModal

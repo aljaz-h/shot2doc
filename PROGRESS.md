@@ -45,3 +45,10 @@
 - **Live GUI WebView2 window on clean / user desktop**: Launching `shot2doc-app.exe` inside the automation sandbox shell failed at WebView2 HWND creation (`0x80070578 Invalid window handle`) because the sandbox shell runs inside an isolated virtual desktop (`exebox-...`) separate from `Default`. Interactive GUI launch and clean air-gapped PC install without pre-installed WebView2 / VC++ 2015–2022 runtime remain for the user's test checklist.
 - **DirectML GPU DLL**: `src-tauri/bundle_deps/onnxruntime.dll` bundles ONNX Runtime `1.32.0` CPU binaries (`onnxruntime-directml` GPU execution falls back cleanly to CPU when enabled unless a DirectML provider DLL is present).
 - ~`6.0` false dictionary marks per screenshot remain on specialized medical terminology absent from LibreOffice's general `sl_SI` dictionary (resolvable via `"Always accept this word"` / `"Keep everywhere in this document"`).
+
+## UI Polish Follow-Up (Done)
+- Switched top-bar theme toggle and Settings buttons to accessible icon-only controls (`TopBar.tsx`, `app.css`).
+- Added custom Light/Dark themed scrollbars (`scrollbar-color`, `scrollbar-width`, and `@supports not (scrollbar-color: auto)` WebKit fallbacks) across all panels and dialogs (`ui/index.html`, `tokens.css`).
+- Focused CheckView's top pixel snippet around the flagged word using `OcrLine.char_spans` (`issueFocus.ts`), framed the exact crop region on the bottom `"Where it came from"` context band, and added click-to-enlarge native `<dialog>` lightbox views for full line width and full screenshot (`ImageLightboxDialog.tsx`).
+- Added `"Saved!"` checkmark button animation and confirmation banner (`SaveView.tsx`, `app.css`) with localized `en`/`sl` strings (`i18n.ts`).
+- Verified visually via Chrome CDP across Light/Dark & `en`/`sl`, verified `cargo test --workspace` (`35 passed; 0 failed`), and rebuilt `target\release\bundle\nsis\Shot2Doc_0.1.0_x64-setup.exe` (`342.65 MiB`).

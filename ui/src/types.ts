@@ -36,6 +36,38 @@ export interface Run {
   color: string | null;
 }
 
+export interface CharSpan {
+  ch: string;
+  score: number;
+  left: number;
+  right: number;
+}
+
+export interface OcrLine {
+  id: string;
+  image_id: string;
+  box: Rect;
+  text: string;
+  score: number;
+  char_spans: CharSpan[];
+  cut_off: boolean;
+}
+
+export interface StructuredPageSnapshot {
+  image_id: string;
+  line_count: number;
+  lines: OcrLine[];
+  blocks: Block[];
+  issues: Issue[];
+}
+
+export interface ParsedImageOutput {
+  entry: ImageEntry;
+  diagram_rects: Rect[];
+  ocr_ms: number;
+  page: StructuredPageSnapshot;
+}
+
 export interface Block {
   id: string;
   kind: BlockKind;
@@ -113,6 +145,7 @@ export interface Project {
 
 export interface AppSnapshot {
   project: Project;
+  pages?: Record<string, ParsedImageOutput>;
   duplicates: DuplicatePair[];
   order_suggestion: OrderSuggestion | null;
   auto_reordered_notice: boolean;

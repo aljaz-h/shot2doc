@@ -1,5 +1,9 @@
 :root,
 [data-theme="light"] {
+  color-scheme: light;
+  --scrollbar-track: #EEF0EE;
+  --scrollbar-thumb: #7C8683;
+  --scrollbar-thumb-hover: #5C6361;
   --bg: #F7F7F5;
   --panel: #FFFFFF;
   --subtle: #EEF0EE;
@@ -31,6 +35,10 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
+  --scrollbar-track: #1B1E1D;
+  --scrollbar-thumb: #64706C;
+  --scrollbar-thumb-hover: #7F8D88;
   --bg: #161817;
   --panel: #202322;
   --subtle: #2B2F2D;
@@ -63,6 +71,37 @@
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+    border: 2px solid var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+  }
+}
+
+html {
+  accent-color: var(--main);
 }
 
 html,

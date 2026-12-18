@@ -62,13 +62,28 @@ export const TopBar: React.FC<Props> = ({
       </nav>
 
       <div className="topbar-right">
-        <button type="button" className="ghost-btn" onClick={onToggleTheme}>
-          {theme === "light" ? <Moon size={18} /> : <Sun size={18} />}
-          <span>{theme === "light" ? t.darkTheme : t.lightTheme}</span>
-        </button>
-        <button type="button" className="ghost-btn" onClick={onOpenSettings}>
-          <SlidersHorizontal size={18} />
-          <span>{t.settings}</span>
+        {(() => {
+          const themeLabel = theme === "light" ? t.darkTheme : t.lightTheme;
+          return (
+            <button
+              type="button"
+              className="ghost-btn icon-only-btn"
+              onClick={onToggleTheme}
+              aria-label={themeLabel}
+              title={themeLabel}
+            >
+              {theme === "light" ? <Moon size={19} /> : <Sun size={19} />}
+            </button>
+          );
+        })()}
+        <button
+          type="button"
+          className="ghost-btn icon-only-btn"
+          onClick={onOpenSettings}
+          aria-label={t.settings}
+          title={t.settings}
+        >
+          <SlidersHorizontal size={19} />
         </button>
       </div>
     </header>
