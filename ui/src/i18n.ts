@@ -132,6 +132,7 @@ export const strings = {
     customDictSection: "Always accepted words",
     customDictEmpty: "No custom words saved yet.",
     aboutSection: "Privacy & licenses",
+    versionLabel: (v: string) => `Version ${v}`,
     aboutText: "100% offline. Uses PP-OCRv6 (Apache-2.0), ONNX Runtime (MIT), and Slovenian LibreOffice dictionary (GPL/LGPL). Your screenshots never leave this computer.",
   },
   sl: {
@@ -267,6 +268,7 @@ export const strings = {
     customDictSection: "Vedno sprejete besede",
     customDictEmpty: "Seznam je še prazen.",
     aboutSection: "Zasebnost in licence",
+    versionLabel: (v: string) => `Različica ${v}`,
     aboutText: "Popolnoma brez interneta. Uporablja PP-OCRv6 (Apache-2.0), ONNX Runtime (MIT) in slovar LibreOffice (GPL/LGPL). Vaši posnetki nikoli ne zapustijo tega računalnika.",
   },
 } as const;

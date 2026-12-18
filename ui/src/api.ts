@@ -1,3 +1,4 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -50,6 +51,14 @@ export async function pickFolder(defaultPath?: string): Promise<string | null> {
 }
 
 export const api = {
+  getAppVersion: async (): Promise<string> => {
+    if (window.__SHOT2DOC_MOCK__) return "0.1.0";
+    try {
+      return await getVersion();
+    } catch {
+      return "0.1.0";
+    }
+  },
   getInitialState: () => call<AppSnapshot>("get_initial_state"),
   newProject: () => call<AppSnapshot>("new_project"),
   setActiveStep: (step: "add" | "check" | "save") => call<AppSnapshot>("set_active_step", { step }),

@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { RotateCcw, Trash2, X } from "lucide-react";
+import { api } from "../api";
 import { AppSettings } from "../types";
 import { strings, Lang } from "../i18n";
 
@@ -25,6 +26,17 @@ export const SettingsModal: React.FC<Props> = ({
 }) => {
   const t = strings[lang];
   const [draft, setDraft] = useState<AppSettings>(settings);
+  const [appVersion, setAppVersion] = useState<string>("");
+
+  useEffect(() => {
+    let alive = true;
+    api.getAppVersion().then((v) => {
+      if (alive && v) setAppVersion(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const patch = async (partial: Partial<AppSettings>) => {
     const next = { ...draft, ...partial };
@@ -36,7 +48,10 @@ export const SettingsModal: React.FC<Props> = ({
     <div className="modal-backdrop" role="dialog" aria-modal="true">
       <div className="modal-card modal-settings">
         <div className="modal-header">
-          <h2>{t.settingsTitle}</h2>
+          <div className="settings-title-row">
+            <h2>{t.settingsTitle}</h2>
+            {appVersion && <span className="version-badge">v{appVersion}</span>}
+          </div>
           <button type="button" className="icon-close-btn" onClick={onClose} aria-label={t.close}>
             <X size={20} />
             <span>{t.close}</span>
@@ -175,6 +190,11 @@ export const SettingsModal: React.FC<Props> = ({
 
           <section className="settings-section">
             <h3>{t.aboutSection}</h3>
+            {appVersion && (
+              <p className="soft-text">
+                <strong>{t.appName}</strong> — {t.versionLabel(appVersion)}
+              </p>
+            )}
             <p className="soft-text">{t.aboutText}</p>
           </section>
         </div>
