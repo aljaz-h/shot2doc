@@ -31,6 +31,10 @@ Var SysDiskText
 Var SysWv2Ver
 Var SysWv2Text
 
+Var SysGpuName
+Var SysGpuText
+Var SysMinDiskMB
+
 Function RunHardwareChecks
   StrCpy $SysCanRun 1
   StrCpy $SysSlowWarn 0
@@ -138,7 +142,13 @@ Function RunHardwareChecks
     StrCpy $SysRamText "[INFO] Physical memory size unavailable"
   ${EndIf}
 
-  ; 4. Free disk space on target drive (~600 MB minimum for installed files + WebView2)
+  ; 4. Free disk space on target drive (600 MB Small / 750 MB Medium)
+  !if "${SHOT2DOC_EDITION}" == "Medium"
+    StrCpy $SysMinDiskMB 750
+  !else
+    StrCpy $SysMinDiskMB 600
+  !endif
+
   StrCpy $SysDriveRoot "$INSTDIR" 3
   ${If} $SysDriveRoot == ""
     StrCpy $SysDriveRoot "C:\"
@@ -157,13 +167,13 @@ Function RunHardwareChecks
     ${Else}
       StrCpy $0 "$SysFreeDiskMB MB free on $SysDriveRoot"
     ${EndIf}
-    ${If} $SysFreeDiskMB < 600
-      StrCpy $SysDiskText "[FAIL] $0 (need at least 600 MB)"
+    ${If} $SysFreeDiskMB < $SysMinDiskMB
+      StrCpy $SysDiskText "[FAIL] $0 (need at least $SysMinDiskMB MB)"
       StrCpy $SysCanRun 0
       ${If} $SysBlockerMsg == ""
-        StrCpy $SysBlockerMsg "At least 600 MB of free disk space is required."
+        StrCpy $SysBlockerMsg "At least $SysMinDiskMB MB of free disk space is required."
       ${Else}
-        StrCpy $SysBlockerMsg "$SysBlockerMsg Also need 600 MB free disk space."
+        StrCpy $SysBlockerMsg "$SysBlockerMsg Also need $SysMinDiskMB MB free disk space."
       ${EndIf}
     ${Else}
       StrCpy $SysDiskText "[OK] $0"
@@ -172,7 +182,32 @@ Function RunHardwareChecks
     StrCpy $SysDiskText "[INFO] Could not check free space on $SysDriveRoot"
   ${EndIf}
 
-  ; 5. Microsoft WebView2 Runtime presence (bundled offline if missing)
+  ; 5. GPU detection (DirectML DirectX 12 acceleration when available)
+  StrCpy $SysGpuName ""
+  SetRegView 64
+  ReadRegStr $SysGpuName HKLM "SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000" "DriverDesc"
+  ${If} $SysGpuName == ""
+  ${OrIf} $SysGpuName == "Microsoft Basic Display Adapter"
+    ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0001" "DriverDesc"
+    ${If} $0 != ""
+      StrCpy $SysGpuName $0
+    ${EndIf}
+  ${EndIf}
+  SetRegView lastused
+
+  ${If} $SysGpuName != ""
+  ${AndIf} $SysGpuName != "Microsoft Basic Display Adapter"
+    StrLen $0 $SysGpuName
+    ${If} $0 > 34
+      StrCpy $SysGpuName $SysGpuName 31
+      StrCpy $SysGpuName "$SysGpuName..."
+    ${EndIf}
+    StrCpy $SysGpuText "[OK] GPU: $SysGpuName (DirectML ready)"
+  ${Else}
+    StrCpy $SysGpuText "[INFO] No dedicated GPU detected - will use CPU"
+  ${EndIf}
+
+  ; 6. Microsoft WebView2 Runtime presence (bundled offline if missing)
   StrCpy $SysWv2Ver ""
   SetRegView 64
   ReadRegStr $SysWv2Ver HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
@@ -198,7 +233,7 @@ Function PageSystemCheck
 
   Call RunHardwareChecks
 
-  !insertmacro MUI_HEADER_TEXT "System Check" "Checking if your computer can run Shot2Doc and how fast it will run."
+  !insertmacro MUI_HEADER_TEXT "System Check - ${SHOT2DOC_EDITION} Edition" "Checking if your computer can run Shot2Doc (${SHOT2DOC_EDITION}) and how fast it will run."
 
   nsDialogs::Create 1018
   Pop $SysCheckDialog
@@ -244,18 +279,20 @@ Function PageSystemCheck
     EnableWindow $0 1
   ${EndIf}
 
-  ${NSD_CreateGroupBox} 0 40u 100% 94u "Detected hardware & requirements"
+  ${NSD_CreateGroupBox} 0 38u 100% 98u "Detected hardware & requirements (${SHOT2DOC_EDITION} Edition)"
   Pop $0
 
-  ${NSD_CreateLabel} 10u 53u 280u 12u "$SysOsText"
+  ${NSD_CreateLabel} 10u 49u 280u 12u "$SysOsText"
   Pop $0
-  ${NSD_CreateLabel} 10u 68u 280u 12u "$SysCpuText"
+  ${NSD_CreateLabel} 10u 62u 280u 12u "$SysCpuText"
   Pop $0
-  ${NSD_CreateLabel} 10u 83u 280u 12u "$SysRamText"
+  ${NSD_CreateLabel} 10u 75u 280u 12u "$SysGpuText"
   Pop $0
-  ${NSD_CreateLabel} 10u 98u 280u 12u "$SysDiskText"
+  ${NSD_CreateLabel} 10u 88u 280u 12u "$SysRamText"
   Pop $0
-  ${NSD_CreateLabel} 10u 113u 280u 12u "$SysWv2Text"
+  ${NSD_CreateLabel} 10u 101u 280u 12u "$SysDiskText"
+  Pop $0
+  ${NSD_CreateLabel} 10u 114u 280u 12u "$SysWv2Text"
   Pop $0
 
   nsDialogs::Show

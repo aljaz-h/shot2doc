@@ -224,6 +224,8 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 
 ; Installer pages, must be ordered as they appear
 ; 1. Welcome Page
+!include "${TAURIDIR}\nsis\edition.nsh"
+!define MUI_WELCOMEPAGE_TITLE "Welcome to Shot2Doc (${SHOT2DOC_EDITION}) Setup"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_WELCOME
 

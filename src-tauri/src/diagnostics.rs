@@ -176,8 +176,25 @@ pub fn collect_diagnostic_report(st: &AppState) -> String {
         .models_dir
         .join("PP-OCRv6_rec_small.onnx")
         .is_file();
+    let med_ok = shot2doc_core::ocr::medium_models_available(&st.resource_paths.models_dir);
     let dict_ok = st.hunspell.is_some();
     let ort_ok = st.resource_paths.ort_dll.is_some();
+    let active_provider = match &st.ocr_engine {
+        Some(eng) => {
+            if eng.is_using_directml() {
+                "DirectML (GPU)"
+            } else {
+                "CPU"
+            }
+        }
+        None => {
+            if st.settings.use_directml {
+                "Auto (DirectML GPU if available)"
+            } else {
+                "CPU"
+            }
+        }
+    };
 
     let open_issues = st
         .project
@@ -195,6 +212,9 @@ pub fn collect_diagnostic_report(st: &AppState) -> String {
          Logical CPU threads: {}\n\
          AVX2 supported: {}\n\
          DirectML setting: {}\n\
+         Active OCR provider: {}\n\
+         OCR model setting: {}\n\
+         Medium models bundled: {}\n\
          Restrict charset: {}\n\
          UI theme / lang: {} / {}\n\
          Bundled ORT DLL found: {}\n\
@@ -210,6 +230,9 @@ pub fn collect_diagnostic_report(st: &AppState) -> String {
         threads,
         avx2_supported(),
         st.settings.use_directml,
+        active_provider,
+        st.settings.ocr_model,
+        med_ok,
         st.settings.restrict_charset,
         st.settings.theme_mode,
         st.settings.ui_language,

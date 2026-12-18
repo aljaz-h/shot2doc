@@ -10,7 +10,7 @@ use ort::{
     value::Tensor,
 };
 
-use super::{OcrConfig, OcrError};
+use super::{OcrConfig, OcrError, OcrModelVariant, medium_models_available};
 
 static ORT_ENV: Mutex<Option<Environment>> = Mutex::new(None);
 
@@ -122,7 +122,7 @@ fn build_session(
     model_path: &Path,
     threads: usize,
     use_directml: bool,
-) -> Result<Session, OcrError> {
+) -> Result<(Session, bool), OcrError> {
     if use_directml {
         let dml_res = build_session_with_providers(
             env,
@@ -134,7 +134,7 @@ fn build_session(
             ],
         );
         if let Ok(sess) = dml_res {
-            return Ok(sess);
+            return Ok((sess, true));
         }
         eprintln!(
             "DirectML unavailable for {}; falling back cleanly to CPU.",
@@ -142,12 +142,13 @@ fn build_session(
         );
     }
 
-    build_session_with_providers(
+    let sess = build_session_with_providers(
         env,
         model_path,
         threads,
         vec![ep::CPU::default().with_arena_allocator(false).build()],
-    )
+    )?;
+    Ok((sess, false))
 }
 
 /// Vocabulary mapping CTC class index to character string.
@@ -190,12 +191,25 @@ pub(crate) struct OrtSessions {
     det_input_name: String,
     rec_input_name: String,
     pub(crate) vocab: CharVocab,
+    pub(crate) using_directml: bool,
+    pub(crate) active_variant: OcrModelVariant,
 }
 
 impl OrtSessions {
     pub fn load(config: &OcrConfig) -> Result<Self, OcrError> {
-        let det_path = config.models_dir.join("PP-OCRv6_det_small.onnx");
-        let rec_path = config.models_dir.join("PP-OCRv6_rec_small.onnx");
+        let active_variant = if config.model_variant == OcrModelVariant::Medium
+            && medium_models_available(&config.models_dir)
+        {
+            OcrModelVariant::Medium
+        } else {
+            if config.model_variant == OcrModelVariant::Medium {
+                eprintln!("Medium OCR models not found in {}; falling back to Small.", config.models_dir.display());
+            }
+            OcrModelVariant::Small
+        };
+        let (det_file, rec_file) = active_variant.filenames();
+        let det_path = config.models_dir.join(det_file);
+        let rec_path = config.models_dir.join(rec_file);
         if !det_path.is_file() {
             return Err(OcrError::Load(format!(
                 "detection model not found: {}",
@@ -212,8 +226,8 @@ impl OrtSessions {
         let env = get_environment(config.ort_dylib_path.as_deref())?;
         let threads = config.threads.unwrap_or_else(default_threads).max(1);
 
-        let det = build_session(&env, &det_path, threads, config.use_directml)?;
-        let rec = build_session(&env, &rec_path, threads, config.use_directml)?;
+        let (det, det_dml) = build_session(&env, &det_path, threads, config.use_directml)?;
+        let (rec, rec_dml) = build_session(&env, &rec_path, threads, config.use_directml)?;
 
         let vocab = {
             let meta = rec
@@ -250,6 +264,8 @@ impl OrtSessions {
             det: Mutex::new(det),
             rec: Mutex::new(rec),
             vocab,
+            using_directml: det_dml && rec_dml,
+            active_variant,
         })
     }
 

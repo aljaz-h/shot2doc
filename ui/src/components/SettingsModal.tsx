@@ -9,6 +9,8 @@ interface Props {
   lang: Lang;
   settings: AppSettings;
   customWords: string[];
+  mediumModelAvailable?: boolean;
+  activeOcrProvider?: string;
   onClose: () => void;
   onSaveSettings: (s: AppSettings) => Promise<void>;
   onRemoveCustomWord: (word: string) => Promise<void>;
@@ -21,6 +23,8 @@ export const SettingsModal: React.FC<Props> = ({
   lang,
   settings,
   customWords,
+  mediumModelAvailable = false,
+  activeOcrProvider = "",
   onClose,
   onSaveSettings,
   onRemoveCustomWord,
@@ -165,6 +169,33 @@ export const SettingsModal: React.FC<Props> = ({
               />
               <span>{t.directMlLabel}</span>
             </label>
+            {activeOcrProvider && (
+              <p className="soft-text">{t.activeProviderLabel(activeOcrProvider)}</p>
+            )}
+            <div className="chars-editor">
+              <span className="soft-text">{t.ocrModelLabel}</span>
+              <div className="pill-group">
+                <button
+                  type="button"
+                  className={`choice-pill ${(draft.ocr_model ?? "small") === "small" ? "is-selected" : ""}`}
+                  onClick={() => patch({ ocr_model: "small" })}
+                >
+                  {t.ocrModelSmall}
+                </button>
+                <button
+                  type="button"
+                  className={`choice-pill ${draft.ocr_model === "medium" ? "is-selected" : ""}`}
+                  disabled={!mediumModelAvailable}
+                  title={!mediumModelAvailable ? t.ocrModelMediumHint : undefined}
+                  onClick={() => patch({ ocr_model: "medium" })}
+                >
+                  {t.ocrModelMedium}
+                </button>
+              </div>
+              {!mediumModelAvailable && (
+                <p className="soft-text">{t.ocrModelMediumHint}</p>
+              )}
+            </div>
           </section>
 
           <section className="settings-section">

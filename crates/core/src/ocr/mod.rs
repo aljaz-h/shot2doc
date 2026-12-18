@@ -33,6 +33,28 @@ pub enum OcrError {
     Inference(String),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OcrModelVariant {
+    #[default]
+    Small,
+    Medium,
+}
+
+impl OcrModelVariant {
+    pub fn filenames(self) -> (&'static str, &'static str) {
+        match self {
+            OcrModelVariant::Small => ("PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx"),
+            OcrModelVariant::Medium => ("PP-OCRv6_det_medium.onnx", "PP-OCRv6_rec_medium.onnx"),
+        }
+    }
+}
+
+pub fn medium_models_available(models_dir: &Path) -> bool {
+    let (det, rec) = OcrModelVariant::Medium.filenames();
+    models_dir.join(det).is_file() && models_dir.join(rec).is_file()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OcrConfig {
     pub models_dir: PathBuf,
@@ -47,6 +69,8 @@ pub struct OcrConfig {
     pub rec_batch_size: usize,
     pub threads: Option<usize>,
     pub use_directml: bool,
+    #[serde(default)]
+    pub model_variant: OcrModelVariant,
     pub restrict_charset: bool,
     pub allowed_chars: Option<String>,
 }
@@ -66,6 +90,7 @@ impl OcrConfig {
             rec_batch_size: 6,
             threads: None,
             use_directml: false,
+            model_variant: OcrModelVariant::Small,
             restrict_charset: true,
             allowed_chars: None,
         }
@@ -112,6 +137,14 @@ impl OcrEngine {
 
     pub fn config(&self) -> &OcrConfig {
         &self.config
+    }
+
+    pub fn is_using_directml(&self) -> bool {
+        self.sessions.using_directml
+    }
+
+    pub fn active_model_variant(&self) -> OcrModelVariant {
+        self.sessions.active_variant
     }
 
     pub fn recognize_file(&self, path: &Path, invert: bool) -> Result<OcrPageResult, OcrError> {
@@ -199,6 +232,31 @@ mod tests {
     fn ocr_config_defaults_to_cpu_not_directml() {
         let cfg = OcrConfig::new("models");
         assert!(!cfg.use_directml);
+        assert_eq!(cfg.model_variant, OcrModelVariant::Small);
         assert!(cfg.restrict_charset);
+    }
+
+    #[test]
+    fn model_variant_filenames_and_availability() {
+        assert_eq!(
+            OcrModelVariant::Small.filenames(),
+            ("PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx")
+        );
+        assert_eq!(
+            OcrModelVariant::Medium.filenames(),
+            ("PP-OCRv6_det_medium.onnx", "PP-OCRv6_rec_medium.onnx")
+        );
+
+        let tmp = std::env::temp_dir().join("shot2doc_test_model_avail");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        assert!(!medium_models_available(&tmp));
+
+        std::fs::write(tmp.join("PP-OCRv6_det_medium.onnx"), b"a").unwrap();
+        assert!(!medium_models_available(&tmp));
+        std::fs::write(tmp.join("PP-OCRv6_rec_medium.onnx"), b"b").unwrap();
+        assert!(medium_models_available(&tmp));
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

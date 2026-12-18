@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "bundle_deps/medium_models/PP-OCRv6_det_medium.onnx": "models/PP-OCRv6_det_medium.onnx",
+      "bundle_deps/medium_models/PP-OCRv6_rec_medium.onnx": "models/PP-OCRv6_rec_medium.onnx"
+    }
+  }
+}

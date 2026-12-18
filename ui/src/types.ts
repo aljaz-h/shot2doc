@@ -121,6 +121,7 @@ export interface AppSettings {
   keep_original_text_colors: boolean;
   keep_arrow_bullets: boolean;
   use_directml: boolean;
+  ocr_model?: "small" | "medium";
   restrict_charset: boolean;
   allowed_chars: string;
   last_save_dir: string | null;
@@ -165,6 +166,8 @@ export interface AppSnapshot {
   default_documents_dir: string;
   restored_session: boolean;
   ort_available: boolean;
+  medium_model_available?: boolean;
+  active_ocr_provider?: string;
   last_error?: string | null;
   previous_crash_report?: string | null;
 }

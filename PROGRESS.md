@@ -62,3 +62,11 @@
   - Added Rust panic hook (`logs/last-crash.txt` + rotating `logs/shot2doc.log`) and privacy-safe `collect_diagnostic_report` (zero user text/paths), fixed the `Failed` OCR retry loop (`next_pending_ocr_index`), and wrapped OCR execution in `catch_unwind` to log + surface errors instead of dropping them.
   - Added React `ErrorBoundary`, global `error`/`unhandledrejection` + backend crash/error modal with **Copy error details** and **Open logs folder**, Save error copy button, and Settings **Troubleshooting & logs** actions.
   - Verified `cargo test --workspace` (**37 passed, 0 failed**) and rebuilt `target\release\bundle\nsis\Shot2Doc_0.2.0_x64-setup.exe` (`342.69 MiB`).
+
+## v0.3.0 — DirectML GPU + CPU Fallback & Dual Small / Medium Installers (Done)
+- Bundled `Microsoft.ML.OnnxRuntime.DirectML` `1.24.4` + `Microsoft.AI.DirectML` `1.15.4` (`licenses/DIRECTML_LICENSE.txt`, updated `licenses/THIRD_PARTY_LICENSES.md`) via `scripts/stage_offline_bundle.ps1`.
+- Enabled DirectML auto-detection by default (`use_directml: true` in `AppSettings::default()`, automatic silent fallback to CPU on systems without a compatible DirectX 12 GPU), added `OcrModelVariant` (`Small` | `Medium`) + active execution provider tracking (`engine.rs`, `ocr/mod.rs`, CLI `--model`), and exposed **Small (recommended)** / **Medium (GPU)** + engine readout inside `SettingsModal.tsx`.
+- Built dual offline NSIS installers via `scripts/build_installers.ps1` with Welcome/System-Check edition labels (`edition.nsh`, `installer.nsi`) and DirectX 12 GPU adapter detection (`system-check.nsh`):
+  - `target\release\bundle\nsis\Shot2Doc_0.3.0_x64-small-setup.exe` (`350.08 MiB`) — bundles `PP-OCRv6 small` only.
+  - `target\release\bundle\nsis\Shot2Doc_0.3.0_x64-medium-setup.exe` (`447.64 MiB`) — bundles both `PP-OCRv6 small` and `PP-OCRv6 medium`.
+- Verified `cargo test --workspace` (**38 passed, 0 failed**), silent installs of both installers (`ExitCode=0`), and live DirectML GPU execution (`Loaded Small OCR model (DirectML GPU)` in `1.77 s` and `Loaded Medium OCR model (DirectML GPU)` in `2.02 s` on `182448.png`).

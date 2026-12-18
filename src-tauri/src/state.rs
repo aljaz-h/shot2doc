@@ -9,13 +9,20 @@ use image::RgbImage;
 use serde::{Deserialize, Serialize};
 use shot2doc_core::{
     model::{ImageStatus, IssueState, Project, ProjectSettings},
-    ocr::{OcrConfig, OcrEngine, charset::DEFAULT_ALLOWED_CHARS},
+    ocr::{
+        OcrConfig, OcrEngine, OcrModelVariant, charset::DEFAULT_ALLOWED_CHARS,
+        medium_models_available,
+    },
     order::{DuplicatePair, OrderSuggestion},
     pipeline::ParsedImageOutput,
     spell::{HunspellChecker, SpellChecker},
 };
 
 use crate::diagnostics;
+
+fn default_ocr_model() -> String {
+    "small".to_string()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
@@ -24,6 +31,8 @@ pub struct AppSettings {
     pub keep_original_text_colors: bool,
     pub keep_arrow_bullets: bool,
     pub use_directml: bool,
+    #[serde(default = "default_ocr_model")]
+    pub ocr_model: String, // "small" | "medium"
     pub restrict_charset: bool,
     pub allowed_chars: String,
     pub last_save_dir: Option<String>,
@@ -36,7 +45,8 @@ impl Default for AppSettings {
             ui_language: "system".to_string(),
             keep_original_text_colors: false,
             keep_arrow_bullets: false,
-            use_directml: false,
+            use_directml: true,
+            ocr_model: "small".to_string(),
             restrict_charset: true,
             allowed_chars: DEFAULT_ALLOWED_CHARS.to_string(),
             last_save_dir: None,
@@ -121,6 +131,8 @@ pub struct AppSnapshot {
     pub default_documents_dir: String,
     pub restored_session: bool,
     pub ort_available: bool,
+    pub medium_model_available: bool,
+    pub active_ocr_provider: String,
     pub last_error: Option<String>,
     pub previous_crash_report: Option<String>,
 }
@@ -177,7 +189,7 @@ pub struct AppState {
     pub app_data_dir: PathBuf,
     pub resource_paths: ResourcePaths,
     pub ocr_engine: Option<Arc<OcrEngine>>,
-    pub ocr_engine_key: Option<(bool, String, bool)>,
+    pub ocr_engine_key: Option<(bool, String, bool, String)>,
     pub hunspell: Option<Arc<HunspellChecker>>,
     pub last_error: Option<String>,
     pub previous_crash_report: Option<String>,
@@ -241,6 +253,7 @@ impl AppState {
             self.settings.restrict_charset,
             self.settings.allowed_chars.clone(),
             self.settings.use_directml,
+            self.settings.ocr_model.clone(),
         );
         if let (Some(eng), Some(existing_key)) = (&self.ocr_engine, &self.ocr_engine_key) {
             if existing_key == &key {
@@ -251,6 +264,13 @@ impl AppState {
         cfg.ort_dylib_path = self.resource_paths.ort_dll.clone();
         cfg.restrict_charset = self.settings.restrict_charset;
         cfg.use_directml = self.settings.use_directml;
+        cfg.model_variant = if self.settings.ocr_model == "medium"
+            && medium_models_available(&self.resource_paths.models_dir)
+        {
+            OcrModelVariant::Medium
+        } else {
+            OcrModelVariant::Small
+        };
         cfg.allowed_chars = if self.settings.allowed_chars.trim().is_empty() {
             None
         } else {
@@ -384,6 +404,24 @@ impl AppState {
         let mut ignored_words: Vec<String> = self.ignored_words.iter().cloned().collect();
         ignored_words.sort();
 
+        let medium_model_available = medium_models_available(&self.resource_paths.models_dir);
+        let active_ocr_provider = match &self.ocr_engine {
+            Some(eng) => {
+                if eng.is_using_directml() {
+                    "DirectML (GPU)".to_string()
+                } else {
+                    "CPU".to_string()
+                }
+            }
+            None => {
+                if self.settings.use_directml {
+                    "Auto (DirectML GPU if available)".to_string()
+                } else {
+                    "CPU".to_string()
+                }
+            }
+        };
+
         AppSnapshot {
             project: self.project.clone(),
             pages: self.pages.clone(),
@@ -406,6 +444,8 @@ impl AppState {
             default_documents_dir: resolve_documents_dir().display().to_string(),
             restored_session: self.restored_session,
             ort_available: self.resource_paths.ort_dll.is_some(),
+            medium_model_available,
+            active_ocr_provider,
             last_error: self.last_error.clone(),
             previous_crash_report: self.previous_crash_report.clone(),
         }

@@ -154,6 +154,8 @@ export const App: React.FC = () => {
           lang={effectiveLang}
           settings={snapshot.settings}
           customWords={snapshot.custom_words}
+          mediumModelAvailable={Boolean(snapshot.medium_model_available)}
+          activeOcrProvider={snapshot.active_ocr_provider || ""}
           onClose={() => setShowSettings(false)}
           onSaveSettings={async (s) => setSnapshot(await api.updateSettings(s))}
           onRemoveCustomWord={async (w) =>

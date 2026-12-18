@@ -5,11 +5,11 @@ use std::{
     process,
 };
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use shot2doc_core::{
     export_docx::export_to_docx,
     model::{ProjectSettings, Rect},
-    ocr::{OcrConfig, OcrEngine, OcrPageResult},
+    ocr::{OcrConfig, OcrEngine, OcrModelVariant, OcrPageResult},
     order::natural_sort_cmp,
     pipeline::{parse_image_files, process_and_join_files},
     spell::{HunspellChecker, SpellChecker},
@@ -20,6 +20,21 @@ use shot2doc_core::{
 struct Cli {
     #[command(subcommand)]
     command: Commands,
+}
+
+#[derive(Copy, Clone, Debug, ValueEnum)]
+enum CliModel {
+    Small,
+    Medium,
+}
+
+impl From<CliModel> for OcrModelVariant {
+    fn from(m: CliModel) -> Self {
+        match m {
+            CliModel::Small => OcrModelVariant::Small,
+            CliModel::Medium => OcrModelVariant::Medium,
+        }
+    }
 }
 
 #[derive(Subcommand)]
@@ -95,6 +110,9 @@ enum Commands {
         /// Try optional DirectML GPU acceleration (falls back to CPU if unavailable)
         #[arg(long)]
         directml: bool,
+        /// OCR model variant (small or medium; medium requires medium ONNX files)
+        #[arg(long, value_enum, default_value_t = CliModel::Small)]
+        model: CliModel,
         /// Keep original text colors (adjusted for white paper)
         #[arg(long)]
         keep_colors: bool,
@@ -342,6 +360,7 @@ fn main() {
             unrestricted,
             keep_arrows,
             directml,
+            model,
             keep_colors,
             auto_order,
             keep_duplicates,
@@ -369,9 +388,17 @@ fn main() {
             config.ort_dylib_path = ort_dll;
             config.restrict_charset = !unrestricted;
             config.use_directml = directml;
+            config.model_variant = model.into();
 
             let engine = match OcrEngine::load(config) {
-                Ok(e) => e,
+                Ok(e) => {
+                    eprintln!(
+                        "Loaded {:?} OCR model ({})",
+                        e.active_model_variant(),
+                        if e.is_using_directml() { "DirectML GPU" } else { "CPU" }
+                    );
+                    e
+                }
                 Err(e) => {
                     eprintln!("Error: {e}");
                     process::exit(1);
