@@ -35,7 +35,7 @@
 
 ## Download
 
-Grab the standalone installer (`Shot2Doc_0.1.0_x64-setup.exe`) from [**GitHub Releases**](https://github.com/aljaz-h/shot2doc/releases/latest) and run it — no internet connection required after downloading.
+Grab the standalone installer (`Shot2Doc_<version>_x64-setup.exe`) from [**GitHub Releases**](https://github.com/aljaz-h/shot2doc/releases/latest) and run it — no internet connection required after downloading.
 
 ## Build from source
 
